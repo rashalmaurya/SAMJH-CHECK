@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAMJH-CHECK</title>
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#1d1b18;--mute:#6b665e;--line:#e6dfd3;--brand:#1f6f5c;--brandink:#fff;--ok:#1f7a45;--okbg:#e4f4ea;--miss:#a85a00;--missbg:#fff0d9;--bad:#b3261e;--badbg:#fde7e5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15130f;--card:#201d18;--ink:#f3eee6;--mute:#a49d90;--line:#37322a;--brand:#4fb89c;--brandink:#0b1f19;--ok:#6fd49a;--okbg:#17301f;--miss:#f0b25e;--missbg:#33260f;--bad:#f2928b;--badbg:#3a1b19}}
+:root[data-theme="dark"]{--bg:#15130f;--card:#201d18;--ink:#f3eee6;--mute:#a49d90;--line:#37322a;--brand:#4fb89c;--brandink:#0b1f19;--ok:#6fd49a;--okbg:#17301f;--miss:#f0b25e;--missbg:#33260f;--bad:#f2928b;--badbg:#3a1b19}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Noto Sans Tamil",Roboto,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:22px;margin:0}.tag{color:var(--mute);font-size:14px;margin:2px 0 14px}
+.steps{display:flex;gap:6px;margin:10px 0 16px}.steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}.steps i.on{background:var(--brand)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:20px;margin:0 0 8px}p{margin:0 0 10px}.mute{color:var(--mute);font-size:15px}
+button{font:inherit;cursor:pointer;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:14px 16px;min-height:52px}
+button.pri{background:var(--brand);color:var(--brandink);border-color:var(--brand);font-weight:600;width:100%}
+button.mic{width:96px;height:96px;border-radius:50%;background:var(--brand);color:var(--brandink);font-size:34px;border:0;display:block;margin:10px auto}
+button.mic.rec{background:var(--bad);color:#fff;animation:p 1.1s infinite}
+@keyframes p{50%{transform:scale(1.07)}}
+button:disabled{opacity:.5}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+textarea,select{width:100%;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+.pt{display:flex;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;align-items:flex-start}
+.pt b{flex:0 0 28px;height:28px;border-radius:50%;background:var(--brand);color:var(--brandink);display:grid;place-items:center;font-size:15px}
+.pt.understood{background:var(--okbg);border-color:var(--ok)}.pt.missed{background:var(--missbg);border-color:var(--miss)}.pt.wrong{background:var(--badbg);border-color:var(--bad)}
+.badge{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.understood .badge{color:var(--ok)}.missed .badge{color:var(--miss)}.wrong .badge{color:var(--bad)}
+.fix{margin-top:6px;font-size:16px}
+.say{border-left:4px solid var(--brand);padding:6px 12px;margin:10px 0;background:var(--bg);border-radius:0 10px 10px 0}
+.err{background:var(--badbg);color:var(--bad);padding:10px 12px;border-radius:12px;margin:10px 0;font-size:15px}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:s .8s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes s{to{transform:rotate(360deg)}}
+.chk{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}.chk input{width:26px;height:26px;margin-top:2px;accent-color:var(--brand)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SAMJH-CHECK</h1>
+  <div class="tag">Don’t just hear it. Understand it. Verify it.</div>
+  <div class="steps" id="steps"></div>
+  <div id="app"></div>
+</div>
+<script>
+const LANGS={hi:["हिन्दी (Hindi)","hi-IN","Hindi (Devanagari script; simple everyday Hindi, Hinglish words are fine)"],en:["English","en-IN","simple English"],mr:["मराठी (Marathi)","mr-IN","Marathi"],ta:["தமிழ் (Tamil)","ta-IN","Tamil"],bn:["বাংলা (Bengali)","bn-IN","Bengali"],te:["తెలుగు (Telugu)","te-IN","Telugu"]};
+const DEMO="Doctor ne kaha: dawai khane ke baad leni hai, paani khoob peena hai, aur saat din baad dobara check-up ke liye aana hai.";
+const S={step:0,lang:"hi",original:"",points:[],status:{},tries:0,spoken:"",fb:null,busy:false,err:"",answer:"",rec:false};
+let sample=null,dict=null,recog=null;
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+(async()=>{try{sample=await claude.use("sample")}catch(e){} try{dict=await claude.use("dictation")}catch(e){} render()})();
+
+function speak(text){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[S.lang][1];u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
+function stopAll(){try{speechSynthesis.cancel()}catch(e){}}
+
+function listen(targetId,key){
+  const ta=$("#"+targetId);
+  if(S.rec){stopMic();return}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const done=t=>{S[key]=(S[key]?S[key]+" ":"")+t;ta.value=S[key]};
+  const viaDict=()=>{if(!dict){S.err="Voice typing isn’t available here. Please type, or use your phone keyboard’s mic.";S.rec=false;render();return}
+    S.rec=true;render();
+    try{dict.onFinal(({text})=>{done(text);ta.value=S[key]});dict.onState(({state})=>{if(state==="idle"){S.rec=false;render()}});dict.start().catch(()=>{S.rec=false;S.err="Microphone permission was denied.";render()})}catch(e){S.rec=false;render()}};
+  if(!SR){viaDict();return}
+  try{recog=new SR();recog.lang=LANGS[S.lang][1];recog.interimResults=false;recog.continuous=true;
+    recog.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)done(e.results[i][0].transcript)};
+    recog.onerror=e=>{S.rec=false;if(e.error==="not-allowed"||e.error==="service-not-allowed"){viaDict()}else{render()}};
+    recog.onend=()=>{if(S.rec){S.rec=false;render()}};
+    recog.start();S.rec=true;render()}catch(e){viaDict()}
+}
+function stopMic(){S.rec=false;try{recog&&recog.stop()}catch(e){} try{dict&&dict.stop()}catch(e){} render()}
+
+async function ask(prompt){
+  if(!sample)throw new Error("AI is not available in this view. Open the published link while signed in to claude.ai.");
+  const r=await sample(prompt,{cache:false});
+  const m=r.text.replace(/```json|```/g,"").trim();
+  const a=m.indexOf("{"),b=m.lastIndexOf("}");
+  return JSON.parse(m.slice(a,b+1));
+}
+const RULES=`You are SAMJH-CHECK, a gentle assistant for elderly, rural or low-literacy people in India. Never add advice, doses, or facts that are not in the ORIGINAL instructions. Only restate and check them. Use very simple words, short sentences, a kind tone. Never judge the person. Reply with JSON only, no markdown.`;
+
+async function explain(){
+  S.original=$("#orig").value.trim();
+  if(S.original.length<8){S.err="Please speak or type the instructions you received.";render();return}
+  S.busy=true;S.err="";render();
+  try{
+    const j=await ask(`${RULES}
+Language for all text you write: ${LANGS[S.lang][2]}.
+ORIGINAL instructions (may be mixed language or have speech-to-text errors): """${S.original}"""
+Task: 1) Extract every key instruction (actions, deadlines, conditions, warnings) as separate points. 2) Give each a one-sentence simple version. 3) Write "spoken": a warm 2-4 sentence spoken explanation of all points, ending by asking the person to say back in their own words what they understood.
+JSON: {"points":[{"id":1,"original":"short quote or paraphrase of the original point","simple":"simple version"}],"spoken":"..."}`);
+    S.points=j.points;S.spoken=j.spoken;S.status={};S.points.forEach(p=>S.status[p.id]="pending");S.tries=0;S.fb=null;S.answer="";S.step=1;
+  }catch(e){S.err="Sorry, something went wrong. "+(e.message||"")}
+  S.busy=false;render();if(S.step===1)speak(S.spoken);
+}
+async function check(){
+  S.answer=$("#ans").value.trim();
+  if(S.answer.length<3){S.err="Please say what you understood.";render();return}
+  S.busy=true;S.err="";render();
+  const open=S.points.filter(p=>S.status[p.id]!=="understood");
+  try{
+    const j=await ask(`${RULES}
+Language for all text you write: ${LANGS[S.lang][2]}.
+Points still to check: ${JSON.stringify(open.map(p=>({id:p.id,original:p.original,simple:p.simple})))}
+The person said back (speech-to-text, may have errors; judge MEANING, not exact words): """${S.answer}"""
+For each point decide: "understood", "missed" (not mentioned), or "wrong" (mentioned incorrectly). For missed or wrong, write "fix": a very simple re-explanation of ONLY that point using an everyday example if helpful, never new advice. Write "spoken": a kind 2-3 sentence reply, first praising what they got right, then gently covering only the gaps, and if any gaps remain ask them to try once more.
+JSON: {"verdicts":[{"id":1,"status":"understood|missed|wrong","evidence":"what they said about it, or empty","fix":"..."}],"spoken":"..."}`);
+    j.verdicts.forEach(v=>{S.status[v.id]=v.status});
+    S.fb=j;S.tries++;S.step=2;
+  }catch(e){S.err="Sorry, something went wrong. "+(e.message||"")}
+  S.busy=false;render();if(S.fb&&S.step===2)speak(S.fb.spoken);
+}
+function summaryText(){return S.points.map((p,i)=>(i+1)+". "+p.simple).join(" ")}
+function reset(){stopAll();Object.assign(S,{step:0,original:"",points:[],status:{},tries:0,fb:null,answer:"",err:"",busy:false});render()}
+
+function ptHtml(p,withFix){const st=S.status[p.id];const v=S.fb&&S.fb.verdicts.find(x=>x.id===p.id);
+  const lab={understood:"✓ Understood",missed:"! Missed",wrong:"✗ Not quite",pending:""}[st]||"";
+  return `<div class="pt ${st}"><b>${p.id}</b><div>${lab?`<div class="badge">${lab}</div>`:""}<div>${esc(p.simple)}</div>${withFix&&v&&st!=="understood"?`<div class="fix">💡 ${esc(v.fix)}</div>`:""}</div></div>`}
+const busyHtml=t=>`<div class="mute"><span class="spin"></span>${t}</div>`;
+const errHtml=()=>S.err?`<div class="err">${esc(S.err)}</div>`:"";
+
+function render(){
+  $("#steps").innerHTML=[0,1,2,3].map(i=>`<i class="${i<=S.step?"on":""}"></i>`).join("");
+  const a=$("#app");let h="";
+  if(S.step===0){
+    h=`<div class="card"><h2>1. What did they tell you?</h2>
+    <p class="mute">Speak or type the instructions you received from a doctor, bank or office.</p>
+    <select id="lang" aria-label="Language">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${k===S.lang?"selected":""}>${v[0]}</option>`).join("")}</select>
+    <button class="mic ${S.rec?"rec":""}" id="mic" aria-label="Speak">${S.rec?"■":"🎤"}</button>
+    <p class="mute" style="text-align:center">${S.rec?"Listening… tap to stop":"Tap the mic and speak"}</p>
+    <textarea id="orig" placeholder="…or type here">${esc(S.original)}</textarea>
+    <p class="mute" style="margin-top:8px">Please check the text above. If the app heard something wrong, fix it.</p>
+    ${errHtml()}
+    ${S.busy?busyHtml("Understanding the instructions…"):`<button class="pri" id="go">Explain it simply →</button>
+    <button style="width:100%;margin-top:10px" id="demo">Try a demo (doctor’s instructions)</button>`}</div>`;
+  }
+  if(S.step===1){
+    h=`<div class="card"><h2>2. Here is what it means</h2>${S.points.map(p=>ptHtml(p,false)).join("")}
+    <div class="say">${esc(S.spoken)}</div>
+    <div class="row"><button id="play">🔊 Play again</button></div></div>
+    <div class="card"><h2>3. Now you tell me</h2><p class="mute">Say it back in your own words. No pressure, there are no wrong answers.</p>
+    <button class="mic ${S.rec?"rec":""}" id="mic2" aria-label="Speak">${S.rec?"■":"🎤"}</button>
+    <textarea id="ans" placeholder="…or type what you understood">${esc(S.answer)}</textarea>
+    ${errHtml()}${S.busy?busyHtml("Checking what you understood…"):`<button class="pri" style="margin-top:10px" id="chk">Check my understanding →</button>`}</div>`;
+  }
+  if(S.step===2){
+    const left=S.points.filter(p=>S.status[p.id]!=="understood").length;
+    h=`<div class="card"><h2>${left?"Almost there":"Well done! 🎉"}</h2>
+    <p class="mute">${S.points.length-left} of ${S.points.length} points understood (try ${S.tries})</p>
+    ${S.points.map(p=>ptHtml(p,true)).join("")}
+    <div class="say">${esc(S.fb.spoken)}</div>
+    <div class="row"><button id="play2">🔊 Play again</button></div></div>
+    ${left&&S.tries<3?`<div class="card"><h2>Try once more</h2><p class="mute">Tell me again. Include the points you missed.</p>
+    <button class="mic ${S.rec?"rec":""}" id="mic2" aria-label="Speak">${S.rec?"■":"🎤"}</button>
+    <textarea id="ans" placeholder="…or type here"></textarea>${errHtml()}
+    ${S.busy?busyHtml("Checking…"):`<button class="pri" style="margin-top:10px" id="chk">Check again →</button>`}</div>`:""}
+    <button class="pri" id="fin">${left?"Skip to my checklist →":"Get my checklist →"}</button>`;
+  }
+  if(S.step===3){
+    const open=S.points.filter(p=>S.status[p.id]!=="understood").length;
+    h=`<div class="card"><h2>Your checklist ✅</h2>
+    ${S.points.map(p=>`<label class="chk"><input type="checkbox"><div>${esc(p.simple)}${S.status[p.id]!=="understood"?`<div class="mute">⚠ Still unclear. Please ask the doctor or staff again.</div>`:""}</div></label>`).join("")}
+    ${open?`<p class="mute">Some points need a human to explain again. Please ask the staff.</p>`:""}
+    <button class="pri" id="sum">🔊 Play my voice summary</button>
+    <button style="width:100%;margin-top:10px" id="new">Start a new one</button></div>`;
+  }
+  a.innerHTML=h;
+  const on=(id,f)=>{const e=$("#"+id);if(e)e.onclick=f};
+  const L=$("#lang");if(L)L.onchange=()=>{S.original=$("#orig").value;S.lang=L.value};
+  on("mic",()=>{S.original=$("#orig").value;listen("orig","original")});
+  on("mic2",()=>{S.answer=$("#ans").value;listen("ans","answer")});
+  on("go",explain);on("chk",check);
+  on("demo",()=>{S.lang="hi";S.original=DEMO;render()});
+  on("play",()=>speak(S.spoken));on("play2",()=>speak(S.fb.spoken));
+  on("fin",()=>{stopAll();S.step=3;render()});
+  on("sum",()=>speak(summaryText()));on("new",reset);
+}
+</script>
+</body>
+</html>

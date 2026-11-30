@@ -1,0 +1,32 @@
+# Starter Docker Compose file for SAMJH-CHECK. Edit freely.
+# Run:   docker compose up --build        Stop: Ctrl+C, then: docker compose down
+# Settings come from your local ".env" file (copy .env.example first). The key is passed in
+# as an environment variable at run time and is never baked into the image.
+services:
+  samjh-check:
+    build: .
+    image: samjh-check:dev
+    container_name: samjh-check
+    ports:
+      # Only reachable from this computer. To test from your phone on the same Wi-Fi,
+      # change to  "${PORT:-3000}:3000"  (this exposes the app to your local network).
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      GROQ_MODEL: "${GROQ_MODEL:-openai/gpt-oss-120b}"
+      GROQ_REASONING_EFFORT: "${GROQ_REASONING_EFFORT:-low}"
+      GROQ_MAX_COMPLETION_TOKENS: "${GROQ_MAX_COMPLETION_TOKENS:-4096}"
+      GROQ_TEMPERATURE: "${GROQ_TEMPERATURE:-0.3}"
+      GROQ_BASE_URL: "${GROQ_BASE_URL:-https://api.groq.com/openai/v1}"
+      AI_TIMEOUT_MS: "${AI_TIMEOUT_MS:-30000}"
+      RATE_LIMIT_MAX: "${RATE_LIMIT_MAX:-30}"
+      RATE_LIMIT_WINDOW_MS: "${RATE_LIMIT_WINDOW_MS:-60000}"
+      MAX_TEXT_CHARS: "${MAX_TEXT_CHARS:-2000}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
